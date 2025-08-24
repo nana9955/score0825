@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式自主查詢系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #f8fafc; /* Softer background: slate-50 */
+        }
+        .toast {
+            visibility: hidden; min-width: 250px; margin-left: -125px; background-color: #333; color: #fff; text-align: center; border-radius: 8px; padding: 16px; position: fixed; z-index: 100; left: 50%; bottom: 30px; opacity: 0; transition: opacity 0.5s, visibility 0.5s, bottom 0.5s;
+        }
+        .toast.show {
+            visibility: visible; opacity: 1; bottom: 50px;
+        }
+        .password-container {
+            position: relative; display: flex; align-items: center;
+        }
+        .password-toggle {
+            position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); cursor: pointer; color: #9ca3af;
+        }
+        .striped-table tbody tr:nth-child(even) {
+            background-color: #fefce8; /* Pale Yellow: yellow-50 */
+        }
+        .striped-table tbody tr:nth-child(odd) {
+            background-color: #FFFFFF;
+        }
+        /* Button press effect */
+        .btn-press {
+            transition: transform 0.1s ease-in-out, background-color 0.2s;
+        }
+        .btn-press:active {
+            transform: scale(0.95);
+        }
+        /* Refresh button animation */
+        .refresh-btn:active svg {
+            transform: rotate(360deg);
+            transition: transform 0.5s;
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div id="app" class="container mx-auto p-4 sm:p-6 lg:p-8 max-w-5xl">
+
+        <header class="text-center mb-8">
+            <h1 class="text-4xl sm:text-5xl font-bold text-slate-700">互動式自主查詢系統</h1>
+            <p class="text-slate-500 mt-2">每一個人都是閃亮的星子，不會因為座標偏遠而放棄發光！</p>
+        </header>
+
+        <!-- Student View -->
+        <div id="student-view">
+            <div class="bg-white p-6 sm:p-8 rounded-xl shadow-lg border border-rose-100">
+                <h2 class="text-lg font-bold mb-6 text-center text-rose-800">～成績不過是航海時的浮標，不決定船的去向。決定航程的是孩子心裡那股想再學一次的勇氣～</h2>
+                <div class="space-y-4">
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="student-code-input" placeholder="請輸入您的查詢代碼..." class="flex-grow w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-400 transition">
+                        <button id="refresh-student-data-btn" class="flex-shrink-0 bg-rose-400 text-white px-4 py-3 rounded-xl hover:bg-rose-500 transition btn-press refresh-btn font-semibold" title="即時重整資料">
+                            重新整理
+                        </button>
+                    </div>
+                    <button id="search-btn" class="w-full bg-rose-500 text-white px-6 py-3 rounded-xl font-semibold hover:bg-rose-600 transition shadow-md btn-press">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline-block mr-2" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" />
+                        </svg>
+                        查詢
+                    </button>
+                </div>
+                <div id="student-result" class="mt-8 hidden"></div>
+            </div>
+        </div>
+
+        <!-- Teacher Login View -->
+        <div id="teacher-login-view" class="hidden">
+             <div class="bg-white p-6 sm:p-8 rounded-xl shadow-lg max-w-md mx-auto border border-violet-100">
+                <h2 class="text-2xl font-bold mb-6 text-center text-gray-700">老師登入</h2>
+                <div class="space-y-4">
+                    <div class="password-container">
+                        <input type="password" id="teacher-password-input" placeholder="請輸入管理密碼..." class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500 transition">
+                        <span id="password-toggle" class="password-toggle">
+                            <svg id="eye-open" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                            <svg id="eye-closed" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.542-7 .525-1.666 1.39-3.16 2.458-4.333m7.484-.252A16.023 16.023 0 0112 5c4.478 0 8.268 2.943 9.542 7a10.05 10.05 0 01-1.308 3.018M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.5 4.5l15 15" /></svg>
+                        </span>
+                    </div>
+                    <button id="teacher-login-btn" class="w-full bg-violet-500 text-white px-6 py-3 rounded-lg font-semibold hover:bg-violet-600 transition shadow-md btn-press">登入</button>
+                    <button id="back-to-student-view-btn" class="w-full bg-slate-200 text-slate-700 px-6 py-3 rounded-lg font-semibold hover:bg-slate-300 transition btn-press">返回家長查詢</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Teacher Management View -->
+        <div id="teacher-management-view" class="hidden">
+            <div class="bg-white p-6 sm:p-8 rounded-xl shadow-lg border border-violet-100">
+                <div class="flex flex-col sm:flex-row justify-between items-center mb-6 gap-4">
+                    <h2 class="text-2xl font-bold text-gray-700">資料管理後台</h2>
+                    <div class="flex gap-2">
+                        <button id="home-btn" class="bg-slate-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-slate-600 transition text-sm btn-press">返回主頁</button>
+                        <button id="logout-btn" class="bg-gray-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-gray-600 transition text-sm btn-press">登出</button>
+                        <button id="force-reload-btn" class="bg-sky-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-sky-600 transition text-sm btn-press">從雲端重整資料</button>
+                    </div>
+                </div>
+                
+                <div class="mb-6 p-4 bg-violet-50/50 rounded-lg border border-violet-200 space-y-4">
+                    <div>
+                        <h3 class="font-semibold mb-2 text-violet-800">系統設定</h3>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">`系統設定` 工作表發布網址</label>
+                        <input type="url" id="settings-sheet-url-input" placeholder="貼上 [系統設定] 工作表的發布網址" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500">
+                        <button id="open-template-page-btn" class="mt-2 text-sm text-blue-600 hover:underline">不知道如何設定？點此開啟手動建立教學</button>
+                    </div>
+                    
+                    <div class="border-t pt-4 border-violet-200">
+                        <button id="update-settings-btn" class="w-full bg-violet-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-violet-600 transition btn-press">儲存並更新設定</button>
+                    </div>
+
+                    <div class="border-t pt-4 border-violet-200">
+                         <h3 class="font-semibold mb-2 text-violet-800">管理員密碼</h3>
+                         <div class="grid sm:grid-cols-3 gap-4">
+                             <input type="password" id="new-password-input" placeholder="輸入新管理密碼" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-400">
+                             <input type="password" id="confirm-password-input" placeholder="確認新管理密碼" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-400">
+                             <button id="change-password-btn" class="w-full bg-rose-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-rose-600 transition btn-press">更新管理密碼</button>
+                        </div>
+                    </div>
+                </div>
+                <p class="text-center text-gray-600 mb-4">目前資料狀態：<strong id="data-source-display">未設定</strong></p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Teacher Floating Action Button -->
+    <div id="teacher-fab" class="fixed bottom-6 right-6 z-50">
+        <button id="show-teacher-view-btn" class="w-14 h-14 bg-violet-500 text-white rounded-full shadow-lg flex items-center justify-center hover:bg-violet-600 transition btn-press" title="老師管理">
+            <!-- Icon removed as requested -->
+        </button>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAgMxcoZuVPnVJ0NUKMZkXn_13nfbJzbJg",
+            authDomain: "score-0930.firebaseapp.com",
+            projectId: "score-0930",
+            storageBucket: "score-0930.firebasestorage.app",
+            messagingSenderId: "981183661717",
+            appId: "1:981183661717:web:d5ca6e441630a470c6bd9c"
+        };
+
+        const DB_COLLECTION = "grades_settings_v4";
+        const DB_DOCUMENT = "system_config";
+        
+        let app, db;
+        let studentsData = new Map();
+        let orderedCategoryNames = [];
+        let systemSettings = {
+            teacherPassword: "teacher123",
+            settingsSheetUrl: ""
+        };
+
+        // DOM Elements
+        const studentView = document.getElementById('student-view');
+        const teacherLoginView = document.getElementById('teacher-login-view');
+        const teacherManagementView = document.getElementById('teacher-management-view');
+        const showTeacherViewBtn = document.getElementById('show-teacher-view-btn');
+        const searchBtn = document.getElementById('search-btn');
+        const studentCodeInput = document.getElementById('student-code-input');
+        const studentResultDiv = document.getElementById('student-result');
+        const teacherLoginBtn = document.getElementById('teacher-login-btn');
+        const teacherPasswordInput = document.getElementById('teacher-password-input');
+        const passwordToggle = document.getElementById('password-toggle');
+        const eyeOpen = document.getElementById('eye-open');
+        const eyeClosed = document.getElementById('eye-closed');
+        const logoutBtn = document.getElementById('logout-btn');
+        const newPasswordInput = document.getElementById('new-password-input');
+        const confirmPasswordInput = document.getElementById('confirm-password-input');
+        const changePasswordBtn = document.getElementById('change-password-btn');
+        const toast = document.getElementById('toast');
+        const settingsSheetUrlInput = document.getElementById('settings-sheet-url-input');
+        const updateSettingsBtn = document.getElementById('update-settings-btn');
+        const forceReloadBtn = document.getElementById('force-reload-btn');
+        const dataSourceDisplay = document.getElementById('data-source-display');
+        const openTemplatePageBtn = document.getElementById('open-template-page-btn');
+        const teacherFab = document.getElementById('teacher-fab');
+        const backToStudentViewBtn = document.getElementById('back-to-student-view-btn');
+        const refreshStudentDataBtn = document.getElementById('refresh-student-data-btn');
+        const homeBtn = document.getElementById('home-btn');
+
+        try {
+            if (firebaseConfig.apiKey !== "YOUR_API_KEY") {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+            }
+        } catch (e) { console.error("Firebase initialization failed:", e); }
+
+        function showToast(message, duration = 3000) {
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => { toast.classList.remove('show'); }, duration);
+        }
+
+        async function saveSettings() {
+            systemSettings.settingsSheetUrl = settingsSheetUrlInput.value.trim();
+            if (db) {
+                try {
+                    await setDoc(doc(db, DB_COLLECTION, DB_DOCUMENT), systemSettings);
+                    return true;
+                } catch (error) { showToast("雲端設定儲存失敗。"); return false; }
+            } else {
+                localStorage.setItem(DB_DOCUMENT, JSON.stringify(systemSettings));
+                return true;
+            }
+        }
+
+        async function loadSettings() {
+            if (db) {
+                try {
+                    const docSnap = await getDoc(doc(db, DB_COLLECTION, DB_DOCUMENT));
+                    if (docSnap.exists()) Object.assign(systemSettings, docSnap.data());
+                } catch (error) { console.error("Error loading settings from Firestore: ", error); }
+            } else {
+                const localSettings = localStorage.getItem(DB_DOCUMENT);
+                if (localSettings) Object.assign(systemSettings, JSON.parse(localSettings));
+            }
+            settingsSheetUrlInput.value = systemSettings.settingsSheetUrl;
+        }
+
+        async function fetchData(url) {
+            if (!url) return [];
+            try {
+                const fetchUrl = new URL(url);
+                fetchUrl.searchParams.set('t', new Date().getTime());
+                const response = await fetch(fetchUrl.toString());
+                if (!response.ok) throw new Error(`網路回應錯誤: ${response.status}`);
+                const csvText = await response.text();
+                const parsed = Papa.parse(csvText, { header: true, skipEmptyLines: true });
+                return parsed.data;
+            } catch (error) {
+                showToast(`無法從一個設定的網址載入資料`);
+                console.error(`Failed to fetch from ${url}:`, error);
+                return [];
+            }
+        }
+
+        async function loadGradesData() {
+            dataSourceDisplay.textContent = "正在從雲端載入...";
+            studentsData.clear();
+            orderedCategoryNames = [];
+
+            if (!systemSettings.settingsSheetUrl) {
+                dataSourceDisplay.textContent = "未設定 (請登入後台設定)";
+                return;
+            }
+
+            const configList = await fetchData(systemSettings.settingsSheetUrl);
+            if (configList.length === 0) {
+                dataSourceDisplay.textContent = "錯誤：無法載入`系統設定`工作表。";
+                return;
+            }
+            
+            const masterListConfig = configList.find(c => c.類別名稱 === '[學生名單]');
+            if (!masterListConfig || !masterListConfig.發布網址) {
+                dataSourceDisplay.textContent = "錯誤：在`系統設定`中找不到[學生名單]的設定。";
+                return;
+            }
+
+            const masterList = await fetchData(masterListConfig.發布網址);
+            const seatToCodeMap = new Map();
+            masterList.forEach(student => {
+                if (student.查詢代碼 && student.座號) {
+                    studentsData.set(student.查詢代碼, { ...student, 成績: {} });
+                    seatToCodeMap.set(student.座號, student.查詢代碼);
+                }
+            });
+
+            if (studentsData.size === 0) {
+                 dataSourceDisplay.textContent = "錯誤：學生名單總表為空或格式不符。";
+                return;
+            }
+
+            const enabledCategories = configList.filter(c => c.是否啟用 === '是' && c.類別名稱 !== '[學生名單]');
+            orderedCategoryNames = enabledCategories.map(c => c.類別名稱); // Store the correct order
+
+            const categoryPromises = enabledCategories.map(async (cat) => {
+                const categoryData = await fetchData(cat.發布網址);
+                categoryData.forEach(row => {
+                    const code = seatToCodeMap.get(row.座號);
+                    if (code) {
+                        const student = studentsData.get(code);
+                        if (student) {
+                            const { 座號, 姓名, ...scores } = row;
+                            student.成績[cat.類別名稱] = scores;
+                        }
+                    }
+                });
+            });
+            
+            await Promise.all(categoryPromises);
+            
+            dataSourceDisplay.textContent = `資料已同步 (共 ${studentsData.size} 位學生)`;
+        }
+
+        function handleSearch() {
+            const code = studentCodeInput.value.trim();
+            if (!code) { showToast("請輸入查詢代碼。"); return; }
+
+            const student = studentsData.get(code);
+            studentResultDiv.innerHTML = '';
+            studentResultDiv.classList.add('hidden');
+
+            if (student) {
+                let resultHTML = `
+                    <div class="mb-4 p-4 bg-rose-50/70 rounded-lg border border-rose-200 space-y-1">
+                        <p class="text-xl font-semibold text-gray-800">座號：${student.座號 || 'N/A'}</p>
+                        <p class="text-xl font-semibold text-gray-800">姓名：${student.姓名 || 'N/A'}</p>
+                    </div>`;
+                
+                const studentAvailableCategories = Object.keys(student.成績 || {});
+                const categories = orderedCategoryNames.filter(catName => studentAvailableCategories.includes(catName));
+
+                if (categories.length > 0) {
+                    resultHTML += `
+                        <div class="mb-4">
+                            <label for="category-select" class="block text-sm font-medium text-gray-700 mb-1">請選擇查詢類別：</label>
+                            <select id="category-select" class="w-full p-2 border border-gray-300 rounded-md bg-white">
+                                ${categories.map(cat => `<option value="${cat}">${cat}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div id="category-details"></div>`;
+                    studentResultDiv.innerHTML = resultHTML;
+
+                    const categorySelect = document.getElementById('category-select');
+                    const categoryDetailsDiv = document.getElementById('category-details');
+                    
+                    const displayCategory = () => {
+                        const selectedCategory = categorySelect.value;
+                        const data = student.成績[selectedCategory];
+                        let tableHTML = '<div class="overflow-x-auto rounded-lg border border-amber-200"><table class="w-full text-left text-gray-700 striped-table"><tbody>';
+                        for (const key in data) {
+                            if (data.hasOwnProperty(key)) {
+                                const content = data[key];
+                                let contentHTML;
+                                
+                                if (content && typeof content === 'string' && (content.includes('\n') || content.includes('\r'))) {
+                                    const items = content.split(/\r?\n/).filter(item => item.trim() !== '');
+                                    contentHTML = `<ul class="list-disc list-inside space-y-1">
+                                        ${items.map(item => `<li>${item}</li>`).join('')}
+                                    </ul>`;
+                                } else {
+                                    contentHTML = content;
+                                }
+
+                                tableHTML += `<tr>
+                                    <td class="px-4 py-3 font-semibold text-amber-900 align-top w-1/3">${key}</td>
+                                    <td class="px-4 py-3 text-lg font-medium text-slate-800">${contentHTML}</td>
+                                </tr>`;
+                            }
+                        }
+                        tableHTML += '</tbody></table></div>';
+                        categoryDetailsDiv.innerHTML = tableHTML;
+                    };
+                    
+                    categorySelect.addEventListener('change', displayCategory);
+                    displayCategory();
+                } else {
+                    resultHTML += '<p>目前沒有此學生的成績資料。</p>';
+                    studentResultDiv.innerHTML = resultHTML;
+                }
+                studentResultDiv.classList.remove('hidden');
+            } else {
+                studentResultDiv.innerHTML = `<p class="text-center text-red-500 font-semibold">查詢代碼錯誤，或查無此學生資料。</p>`;
+                studentResultDiv.classList.remove('hidden');
+            }
+        }
+
+        function handleTeacherLogin() {
+            if (teacherPasswordInput.value === systemSettings.teacherPassword) {
+                switchView('teacher-management');
+            } else {
+                showToast("管理密碼錯誤！");
+            }
+            teacherPasswordInput.value = '';
+        }
+        
+        async function handleUpdateSettings() {
+            const success = await saveSettings();
+            if (success) {
+                showToast("設定已更新！正在從新來源載入資料...");
+                await loadGradesData();
+            }
+        }
+
+        async function handleChangePassword() {
+            const newPassword = newPasswordInput.value;
+            if (newPassword !== confirmPasswordInput.value) {
+                showToast("兩次輸入的新密碼不相符！"); return;
+            }
+            if (newPassword.length < 6) {
+                showToast("為安全起見，密碼長度至少需要6個字元。"); return;
+            }
+            systemSettings.teacherPassword = newPassword;
+            const success = await saveSettings();
+            if (success) {
+                showToast("管理密碼已成功更新！");
+                newPasswordInput.value = '';
+                confirmPasswordInput.value = '';
+            }
+        }
+
+        function switchView(viewName) {
+            studentView.classList.toggle('hidden', viewName !== 'student');
+            teacherLoginView.classList.toggle('hidden', viewName !== 'teacher-login');
+            teacherManagementView.classList.toggle('hidden', viewName !== 'teacher-management');
+            
+            const isTeacherViewActive = viewName === 'teacher-login' || viewName === 'teacher-management';
+            teacherFab.classList.toggle('hidden', isTeacherViewActive);
+        }
+
+        // Event Listeners
+        searchBtn.addEventListener('click', handleSearch);
+        studentCodeInput.addEventListener('keyup', (e) => { if (e.key === 'Enter') handleSearch(); });
+        teacherLoginBtn.addEventListener('click', handleTeacherLogin);
+        teacherPasswordInput.addEventListener('keyup', (e) => { if (e.key === 'Enter') handleTeacherLogin(); });
+        passwordToggle.addEventListener('click', () => {
+            const isPassword = teacherPasswordInput.type === 'password';
+            teacherPasswordInput.type = isPassword ? 'text' : 'password';
+            eyeOpen.classList.toggle('hidden', !isPassword);
+            eyeClosed.classList.toggle('hidden', isPassword);
+        });
+        logoutBtn.addEventListener('click', () => { if (confirm("您確定要登出嗎？")) switchView('student'); });
+        changePasswordBtn.addEventListener('click', handleChangePassword);
+        updateSettingsBtn.addEventListener('click', handleUpdateSettings);
+        
+        async function reloadAllData() {
+            showToast("正在同步最新資料...");
+            await loadSettings();
+            await loadGradesData();
+            showToast("資料已更新！");
+
+            if (!studentResultDiv.classList.contains('hidden')) {
+                handleSearch();
+            }
+        }
+
+        forceReloadBtn.addEventListener('click', reloadAllData);
+        refreshStudentDataBtn.addEventListener('click', reloadAllData);
+
+        openTemplatePageBtn.addEventListener('click', () => {
+            window.open('template.html', '_blank');
+        });
+        showTeacherViewBtn.addEventListener('click', () => {
+            switchView('teacher-login');
+        });
+        backToStudentViewBtn.addEventListener('click', () => {
+            switchView('student');
+        });
+        homeBtn.addEventListener('click', () => {
+            switchView('student');
+        });
+        
+        // App Initialization
+        async function initializeAppSystem() {
+            await loadSettings();
+            await loadGradesData();
+            switchView('student');
+        }
+
+        initializeAppSystem();
+    </script>
+</body>
+</html>
